@@ -664,7 +664,7 @@
       const font = `700 28px ${SANS}`;
       text(ctx, L("Cost"), x, y, font, KIN);
       ctx.font = font;
-      let cx = x + ctx.measureText("Cost").width + 16;
+      let cx = x + ctx.measureText(L("Cost")).width + 16;
       for (const part of String(f.cost).split(/(\{[^}]+\})/).filter(Boolean)) {
         const img = /^\{[^}]+\}$/.test(part) ? image(symbolUrl(part)) : null;
         if (img) { ctx.drawImage(img, cx, y - 27, 32, 32); cx += 36; continue; }
