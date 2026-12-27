@@ -1,0 +1,57 @@
+<!doctype html>
+<!-- Cardzuki: the app's own Cast receiver. The TV (a Chromecast, or a TV with Chromecast built in)
+     loads this page when the app casts with its own Application ID (cast.json). The phone sends the table
+     state as messages on urn:x-cast:app.cardzuki ({type: "state", st}); this page draws it with display.js,
+     the same drawing as the monitor page and the pictures. Nothing is reloaded per change, so the TV keeps it on
+     screen (the Default Media Receiver, sent a picture per change, froze after a few on a Samsung The Frame).
+     Card pictures come from Scryfall (https, CORS). Published as a folder by tools/build_receiver.py to
+     any static https host; the address is registered with the Application ID in Google's Cast Developer Console. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cardzuki table</title>
+<script src="//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<style>
+  @font-face { font-family: "Shippori Mincho B1"; font-weight: 800; src: url("fonts/hf-shippori-mincho-b1-800.woff2") format("woff2"); }
+  @font-face { font-family: "Zen Kaku Gothic New"; font-weight: 500; src: url("fonts/hf-zen-kaku-gothic-new-500.woff2") format("woff2"); }
+  @font-face { font-family: "Zen Kaku Gothic New"; font-weight: 700; src: url("fonts/hf-zen-kaku-gothic-new-700.woff2") format("woff2"); }
+  html, body { margin: 0; height: 100%; background: #14100d; overflow: hidden; cursor: none; }
+  canvas { position: absolute; inset: 0; margin: auto; width: 100vw; height: 56.25vw; }
+  @media (min-aspect-ratio: 16/9) { canvas { width: 177.78vh; height: 100vh; } }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080" aria-label="The table"></canvas>
+<script src="i18n.js" data-manual></script>
+<script src="qr.js"></script>
+<script src="keywords.js"></script>
+<script src="display.js"></script>
+<script>
+(function () {
+  "use strict";
+  const NS = "urn:x-cast:app.cardzuki";
+  const ctx2d = document.getElementById("c").getContext("2d");
+  let st = null, got = 0;
+  function paint() { TkDisplay.draw(ctx2d, st, { elapsed: st ? Date.now() - got : 0, redraw: paint }); }
+
+  const context = cast.framework.CastReceiverContext.getInstance();
+  context.addCustomMessageListener(NS, (e) => {
+    const d = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+    if (d && d.type === "state" && d.st) { st = d.st; got = Date.now(); paint(); }
+  });
+  const options = new cast.framework.CastReceiverOptions();
+  options.disableIdleTimeout = true;          // no media playing: stay open until the phone stops casting
+  options.skipPlayersLoad = true;             // no video player needed
+  options.customNamespaces = { [NS]: cast.framework.system.MessageType.JSON };
+  options.statusText = "Cardzuki table";
+  context.start(options);
+
+  setInterval(() => { if (st) paint(); }, 1000);   // the clocks count on between states
+  const fonts = document.fonts ? Promise.all(['800 40px "Shippori Mincho B1"', '500 20px "Zen Kaku Gothic New"', '700 20px "Zen Kaku Gothic New"']
+    .map((f) => document.fonts.load(f, "Cardzuki 札紅菖松菊藤桜梅柳牡萩桐芒").catch(() => null))) : Promise.resolve();
+  fonts.then(paint);
+})();
+</script>
+</body>
+</html>
