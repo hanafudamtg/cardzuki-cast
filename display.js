@@ -980,11 +980,12 @@
 
   /** The life totals small in the bottom-left corner: two a row; returns their top. */
   function lifeCorner(ctx, gs, x, w, bottom, elapsed, redraw) {
-    const ps = gs.players.slice(0, 8);
-    const rows = Math.ceil(ps.length / 2), bh = 78, gap = 10, bw = (w - gap) / 2;
+    // read from the couch: up to four players a row each, as wide as the column; more go two beside each other
+    const ps = gs.players.slice(0, 8), wide = ps.length <= 4;
+    const cols = wide ? 1 : 2, rows = Math.ceil(ps.length / cols), bh = wide ? 100 : 108, gap = 10, bw = (w - gap * (cols - 1)) / cols;
     const top = bottom - rows * bh - (rows - 1) * gap;
     ps.forEach((p, i) => {
-      const bx = x + (i % 2) * (bw + gap), by = top + Math.floor(i / 2) * (bh + gap);
+      const bx = x + (i % cols) * (bw + gap), by = top + Math.floor(i / cols) * (bh + gap);
       const mine = gs.active === p.id;
       ctx.save();
       if (p.out) ctx.globalAlpha = 0.4;
@@ -996,13 +997,23 @@
       rr(ctx, bx, by, 10, bh, 5);
       ctx.fillStyle = p.color;
       ctx.fill();
-      const cn = cmdrName(p);
-      text(ctx, (mine ? "▶ " : "") + p.name, bx + 24, by + (cn ? 26 : 30), fit(ctx, (mine ? "▶ " : "") + p.name, bw - 100, SANS, 700, 21, 13), mine ? CREAM : CREAM_DIM);
-      if (cn) text(ctx, cn, bx + 24, by + 47, fit(ctx, cn, bw - 100, SANS, 500, 15, 10), CREAM_DIM);           // the commander under the name
+      const cn = cmdrName(p), name = (mine ? "▶ " : "") + p.name;
       const bits = [p.monarch ? L("Monarch") : null, p.poison ? L("Poison {0}", p.poison) : null, p.cmd ? L("Cmd {0}", p.cmd) : null, taxBit(p)].filter(Boolean);
       if (p.clock !== null && p.clock !== undefined) bits.unshift(clockText(p.clock - (gs.clockRuns && mine ? elapsed : 0)));
-      if (bits.length) text(ctx, bits.join(" · "), bx + 24, by + bh - (cn ? 10 : 16), fit(ctx, bits.join(" · "), bw - 100, SANS, 500, cn ? 14 : 17, 10), p.lethal ? "#ffb4a6" : KIN);
-      text(ctx, String(p.life), bx + bw - 16, by + bh / 2 + 3, `800 46px ${SERIF}`, p.lethal ? "#ffb4a6" : CREAM, "right", "middle");
+      const status = bits.join(" · "), lf = `800 ${wide ? 78 : 56}px ${SERIF}`;
+      ctx.font = lf;
+      const lifeW = ctx.measureText(String(p.life)).width, tw = bw - 24 - 16 - lifeW - 14;          // the words keep clear of the life total
+      if (wide) {
+        text(ctx, name, bx + 24, by + (cn || status ? 36 : 60), fit(ctx, name, tw, SANS, 700, 32, 20), mine ? CREAM : CREAM_DIM);
+        if (cn) text(ctx, cn, bx + 24, by + (status ? 60 : 68), fit(ctx, cn, tw, SANS, 500, 20, 14), CREAM_DIM);           // the commander under the name
+        if (status) text(ctx, status, bx + 24, by + bh - 12, fit(ctx, status, tw, SANS, 700, 24, 16), p.lethal ? "#ffb4a6" : KIN);
+        text(ctx, String(p.life), bx + bw - 16, by + bh / 2 + 4, lf, p.lethal ? "#ffb4a6" : CREAM, "right", "middle");
+      } else {                                               // half as wide: under the name what counts, the commander only when there is nothing
+        text(ctx, name, bx + 24, by + 46, fit(ctx, name, tw, SANS, 700, 28, 18), mine ? CREAM : CREAM_DIM);
+        const under = status || cn;
+        if (under) text(ctx, under, bx + 24, by + bh - 14, fit(ctx, under, bw - 40, SANS, status ? 700 : 500, 22, 16), status ? (p.lethal ? "#ffb4a6" : KIN) : CREAM_DIM);
+        text(ctx, String(p.life), bx + bw - 16, by + 42, lf, p.lethal ? "#ffb4a6" : CREAM, "right", "middle");
+      }
       ctx.restore();
       if (mine) { rr(ctx, bx, by, bw, bh, 16); ctx.lineWidth = 5; ctx.strokeStyle = KIN; ctx.stroke(); }
     });
@@ -1034,15 +1045,20 @@
   const LOG_W = 470, S_LOG_LINES = 8, logH = (lines) => 48 + lines * 34;
   const logOn = (st) => !!(st.showLog && st.game);
 
-  /** What happened, the last `lines`, newest first and brightest, with a dot in the player's colour. */
+  /** What happened, `lines` rows of it, newest first and brightest, with a dot in the player's colour. */
   function logBlock(ctx, st, x, y, w, lines) {
     if (!(st.log || []).length) return;
     text(ctx, L("WHAT HAPPENED"), x, y, `500 22px ${SANS}`, KIN);
-    st.log.slice(0, lines).forEach((e, i) => {
-      const by = y + 40 + i * 34, line = logLine(e);
+    // a long line goes on under itself, as large as the others; `lines` counts rows, and an event that doesn't fit whole waits
+    let row = 0;
+    for (const [i, e] of st.log.entries()) {
+      const font = `${i ? 500 : 700} 24px ${SANS}`, ls = wrap(ctx, logLine(e), font, w - 24, 3);          // three: the total at the end is never cut off
+      if (row + ls.length > lines) break;
+      const by = y + 40 + row * 34;
       if (e.color) { ctx.beginPath(); ctx.arc(x + 7, by - 8, 6, 0, Math.PI * 2); ctx.fillStyle = e.color; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = CREAM_DIM; ctx.stroke(); }
-      text(ctx, line, x + 24, by, fit(ctx, line, w - 24, SANS, i ? 500 : 700, 24, 14), i ? CREAM_DIM : CREAM);
-    });
+      ls.forEach((l, k) => text(ctx, l, x + 24, by + k * 34, font, i ? CREAM_DIM : CREAM));
+      row += ls.length;
+    }
   }
 
   /** "single": only the last card, as tall as the screen allows; its words and the life totals left of it. */
