@@ -100,7 +100,6 @@
     const was = cur;
     if (lang) cur = lang;
     try {
-      if (e.duel) return root.TkDuelView ? root.TkDuelView.line(L, e) : "";      // Pokémon, Yu-Gi-Oh!, One Piece (duelview.js)
       const who = e.name, n = Math.abs(e.d || 0);
       switch (e.kind) {
         case "life": return e.d < 0 ? L("{0} took {1} damage → {2}", who, n, e.to) : L("{0} gained {1} life → {2}", who, n, e.to);
@@ -309,7 +308,7 @@
 
   /** The pictures a state needs (to wait for them before exporting a frame). */
   function pictures(st) {
-    const out = st.duel && root.TkDuelView ? root.TkDuelView.pictures(st) : [];
+    const out = [];
     if (st.game) for (const p of st.game.players) { if (p.commander && p.commander.art) out.push(p.commander.art); }
     if (st.focus && st.focus.image) out.push(st.focus.image);
     if (st.focus && st.focus.cost) costSymbols(st.focus.cost).forEach((u) => { if (!out.includes(u)) out.push(u); });
@@ -1098,11 +1097,6 @@
     background(ctx);
     text(ctx, "花札 · CARDZUKI TABLE", 70, 58, `500 24px ${SANS}`, KIN);
     if (!st) return;
-    if (st.duel && root.TkDuelView) {                      // a game of Pokémon, Yu-Gi-Oh! or One Piece (duelview.js)
-      root.TkDuelView.draw({ text, fit, rr, cover, wrap, image, bar, logBlock, L, W, H, SERIF, SANS, KIN, CREAM, CREAM_DIM, SHU }, ctx, st, { elapsed, redraw: o.redraw });
-      if (st.event) eventView(ctx, st.event, o.redraw);
-      return;
-    }
     if (st.rule0) {                                        // before the game: everyone's deck and bracket
       rule0View(ctx, st, o.redraw);
       if (st.event) eventView(ctx, st.event, o.redraw);
